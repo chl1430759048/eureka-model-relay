@@ -1,0 +1,12 @@
+{
+  "origin": "https://your-platform.example.com",
+  "mopassBaseUrl": "https://your-gateway.example.com/v1",
+  "port": 8787,
+  "defaultModel": null,
+  "anthropicModel": null,
+  "anthropicSmallModel": null,
+  "anthropicThinking": true,
+  "logBodies": false,
+  "limitTokens": null,
+  "limitEnforce": false
+}

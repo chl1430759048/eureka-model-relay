@@ -1,0 +1,126 @@
+{
+  "_说明": [
+    "这是 DeepSeek harness（dsh）里 llm-pi-ai 的 provider 配置片段，",
+    "形状取自尤里卡使用的 dsh 0.2.2-rc.1，未在真实 dsh 实例上实测。",
+    "中转站只负责换临时密钥和转发，所以这里的模型清单是静态的；",
+    "目录变了就按 GET /v1/models 返回的 context_window、max_output_tokens 等字段改。",
+    "apiKeyEnv 指向的环境变量里填中转站的 local key。"
+  ],
+  "providers": {
+    "eureka": {
+      "api": "openai-completions",
+      "baseURL": "http://127.0.0.1:8787/v1",
+      "apiKeyEnv": "EUREKA_RELAY_KEY",
+      "retryPolicy": { "mode": "normal", "maxRetries": 2 },
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash",
+          "name": "DeepSeek-V4.1-Flash",
+          "api": "openai-completions",
+          "baseURL": "http://127.0.0.1:8787/v1",
+          "contextWindow": 1048576,
+          "maxTokens": 393216,
+          "input": ["text", "image"],
+          "toolCalling": true,
+          "useProviderOutputBudget": true,
+          "reasoningEfforts": { "low": "low", "high": "high", "max": "max" },
+          "reasoning": "high",
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsStrictMode": false,
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true,
+            "supportsReasoningEffort": true,
+            "thinkingFormat": "deepseek"
+          }
+        },
+        {
+          "id": "glm-5.4",
+          "name": "GLM-5.4",
+          "api": "openai-completions",
+          "baseURL": "http://127.0.0.1:8787/v1",
+          "contextWindow": 1048576,
+          "maxTokens": 131072,
+          "input": ["text", "image"],
+          "toolCalling": true,
+          "useProviderOutputBudget": true,
+          "reasoningEfforts": { "low": "low", "high": "high", "max": "max" },
+          "reasoning": "high",
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsStrictMode": false,
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true,
+            "supportsReasoningEffort": true
+          }
+        },
+        {
+          "id": "qwen4-max",
+          "name": "Qwen-4-Max",
+          "api": "openai-completions",
+          "baseURL": "http://127.0.0.1:8787/v1",
+          "contextWindow": 1048576,
+          "maxTokens": 131072,
+          "input": ["text", "image"],
+          "toolCalling": true,
+          "useProviderOutputBudget": true,
+          "reasoningEfforts": { "low": "low", "high": "high", "xhigh": "xhigh" },
+          "reasoning": "high",
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsStrictMode": false,
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true,
+            "supportsReasoningEffort": true,
+            "thinkingFormat": "qwen"
+          }
+        },
+        {
+          "id": "minimax-m4",
+          "name": "MiniMax-M4",
+          "api": "openai-completions",
+          "baseURL": "http://127.0.0.1:8787/v1",
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "input": ["text", "image"],
+          "toolCalling": true,
+          "useProviderOutputBudget": true,
+          "reasoningEfforts": { "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max" },
+          "reasoning": "high",
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsStrictMode": false,
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true,
+            "supportsReasoningEffort": true
+          }
+        },
+        {
+          "id": "kimi-k3.1-pro",
+          "name": "Kimi-K3.1-Pro",
+          "api": "openai-completions",
+          "baseURL": "http://127.0.0.1:8787/v1",
+          "contextWindow": 1048576,
+          "maxTokens": 1048576,
+          "input": ["text", "image"],
+          "toolCalling": true,
+          "useProviderOutputBudget": true,
+          "reasoningEfforts": { "low": "low", "high": "high", "max": "max" },
+          "reasoning": "high",
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsStrictMode": false,
+            "maxTokensField": "max_tokens",
+            "requiresReasoningContentOnAssistantMessages": true,
+            "supportsReasoningEffort": true
+          }
+        }
+      ]
+    }
+  }
+}

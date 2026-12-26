@@ -1,0 +1,1198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>尤里卡中转站 · 控制台</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7fb;
+    --panel: #ffffff;
+    --panel-2: #f0f2f7;
+    --text: #0f172a;
+    --text-2: #475569;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --line-strong: #cbd5e1;
+    --accent: #4f46e5;
+    --accent-soft: #eef2ff;
+    --accent-text: #ffffff;
+    --ok: #10b981;
+    --ok-soft: #d1fae5;
+    --warn: #f59e0b;
+    --warn-soft: #fef3c7;
+    --bad: #ef4444;
+    --bad-soft: #fee2e2;
+    --code-bg: #f1f5f9;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .06);
+    --shadow-lg: 0 10px 30px rgba(15, 23, 42, .08);
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2c;
+      --panel-2: #1a2338;
+      --text: #e6edf7;
+      --text-2: #b3bfd4;
+      --muted: #8a98b0;
+      --line: #233049;
+      --line-strong: #2e3d5a;
+      --accent: #818cf8;
+      --accent-soft: #1e2645;
+      --accent-text: #0b1020;
+      --ok: #34d399;
+      --ok-soft: #0c2a22;
+      --warn: #fbbf24;
+      --warn-soft: #2e230a;
+      --bad: #f87171;
+      --bad-soft: #2e1414;
+      --code-bg: #0f1626;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+      --shadow-lg: 0 10px 30px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; cursor: pointer; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Consolas, "Courier New", monospace; }
+  a { color: var(--accent); text-decoration: none; }
+
+  /* ===== Layout ===== */
+  .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  .sidebar {
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px 18px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 14px;
+  }
+  .brand-logo {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), #7c3aed);
+    display: grid;
+    place-items: center;
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .brand-logo svg { width: 18px; height: 18px; }
+  .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
+  .brand-name { font-weight: 600; font-size: 14px; }
+  .brand-sub { font-size: 11px; color: var(--muted); }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--text-2);
+    background: transparent;
+    border: 0;
+    text-align: left;
+    width: 100%;
+    transition: background .12s, color .12s;
+  }
+  .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .nav-item:hover { background: var(--panel-2); color: var(--text); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+
+  .sidebar-foot {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .sidebar-foot .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .sidebar-foot.ok .dot { background: var(--ok); }
+  .sidebar-foot.warn .dot { background: var(--warn); }
+  .sidebar-foot.bad .dot { background: var(--bad); }
+
+  .main {
+    padding: 28px 32px 48px;
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .page-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }
+  .page-title { font-size: 22px; font-weight: 600; margin: 0; }
+  .page-sub { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+  .page-head .spacer { flex: 1; }
+
+  /* ===== Cards ===== */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .card + .card { margin-top: 16px; }
+  .card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0 0 14px;
+    color: var(--text);
+  }
+  .card-title svg { width: 16px; height: 16px; color: var(--muted); }
+  .card-title .spacer { flex: 1; }
+
+  .grid { display: grid; gap: 16px; }
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+  /* ===== Status banner ===== */
+  .status-banner {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    border-radius: var(--radius);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    flex-wrap: wrap;
+  }
+  .status-icon {
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .status-icon svg { width: 22px; height: 22px; }
+  .status-icon.ok { background: var(--ok-soft); color: var(--ok); }
+  .status-icon.warn { background: var(--warn-soft); color: var(--warn); }
+  .status-icon.bad { background: var(--bad-soft); color: var(--bad); }
+  .status-icon.idle { background: var(--panel-2); color: var(--muted); }
+  .status-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .status-title { font-weight: 600; font-size: 15px; }
+  .status-desc { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .status-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* ===== Buttons ===== */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 13px;
+    transition: all .12s;
+    white-space: nowrap;
+  }
+  .btn svg { width: 14px; height: 14px; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); color: var(--accent-text); }
+  .btn.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
+  .btn.sm { padding: 4px 10px; font-size: 12px; }
+  .btn.sm svg { width: 12px; height: 12px; }
+
+  /* ===== Badge ===== */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid transparent;
+  }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.bad { background: var(--bad-soft); color: var(--bad); }
+  .badge.idle { background: var(--panel-2); color: var(--muted); }
+
+  .tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 500;
+    margin-left: 6px;
+  }
+
+  /* ===== Key-Value list ===== */
+  .kv { display: flex; flex-direction: column; gap: 10px; }
+  .kv-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .kv-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    min-width: 110px;
+    flex-shrink: 0;
+  }
+  .kv-label svg { width: 14px; height: 14px; }
+  .kv-value {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .kv-value code {
+    background: var(--code-bg);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    word-break: break-all;
+  }
+
+  /* ===== Stat tiles ===== */
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .stat-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .stat-label svg { width: 13px; height: 13px; }
+  .stat-value { font-size: 22px; font-weight: 600; line-height: 1.2; }
+  .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ===== Tables ===== */
+  .table-wrap { overflow-x: auto; margin: 0 -20px; padding: 0 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; white-space: nowrap; }
+  .empty { color: var(--muted); text-align: center; padding: 24px 8px; font-size: 13px; }
+
+  /* ===== Forms ===== */
+  form .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 18px; }
+  label.field { display: flex; flex-direction: column; gap: 5px; }
+  label.field > span { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  label.field > span svg { width: 12px; height: 12px; }
+  input[type="text"], input[type="number"], select {
+    width: 100%;
+    font: inherit;
+    font-size: 13px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+  }
+  input[type="text"]:focus, input[type="number"]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  label.check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  label.check input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .form-foot {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .form-foot .spacer { flex: 1; }
+  .form-foot .muted { font-size: 12px; color: var(--muted); }
+
+  /* ===== Logs ===== */
+  pre.logs {
+    margin: 0;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    max-height: 420px;
+    overflow: auto;
+    font-size: 12px;
+    line-height: 1.55;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+
+  /* ===== Toast ===== */
+  #toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    max-width: 420px;
+    background: var(--text);
+    color: var(--bg);
+    padding: 12px 16px;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-lg);
+    white-space: pre-wrap;
+    font-size: 13px;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #toast.error { background: var(--bad); color: #fff; }
+  #toast svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+  /* ===== Pages ===== */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ===== Responsive ===== */
+  @media (max-width: 1024px) {
+    .grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 860px) {
+    .grid-4, .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 720px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar {
+      position: static;
+      height: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      padding: 12px;
+      gap: 6px;
+    }
+    .brand { border-bottom: 0; padding: 0 8px 0 0; margin: 0; width: 100%; }
+    .nav-item { width: auto; flex: 1; min-width: 100px; justify-content: center; padding: 8px 10px; font-size: 13px; }
+    .sidebar-foot { display: none; }
+    .main { padding: 18px 14px 32px; }
+    .page-title { font-size: 19px; }
+    .grid-2, .grid-3, .grid-4, .grid-5 { grid-template-columns: 1fr; }
+    .status-banner { padding: 14px; }
+    .status-actions { width: 100%; }
+    .status-actions .btn { flex: 1; justify-content: center; }
+  }
+
+  .muted { color: var(--muted); }
+  .spacer { flex: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ===== SVG symbol library (stroke style, 24x24 viewBox) ===== -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13 2 L3 14 h7 l-1 8 L21 10 h-7 z"/>
+  </symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/>
+    <rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>
+  </symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>
+    <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>
+  </symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-7"/>
+  </symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="3"/>
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+  </symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 17l6-5-6-5M12 19h8"/>
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M6 4l14 8-14 8z"/>
+  </symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="currentColor">
+    <rect x="6" y="6" width="12" height="12" rx="2"/>
+  </symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/>
+  </symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13 2 L3 14 h7 l-1 8 L21 10 h-7 z"/>
+  </symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="7" cy="17" r="4"/><path d="M10 14l9-9M16 5l3 3M13 8l3 3"/>
+  </symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/>
+    <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/>
+  </symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+  </symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/>
+  </symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.5 21.5 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.5 21.5 0 0 1-3.06 4.06M1 1l22 22"/>
+    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 6L9 17l-5-5"/>
+  </symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+    <path d="M12 9v4M12 17h.01"/>
+  </symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>
+  </symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+  </symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+  </symbol>
+  <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+    <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>
+  </symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 19V5M5 12l7-7 7 7"/>
+  </symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 5v14M5 12l7 7 7-7"/>
+  </symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>
+  </symbol>
+  <symbol id="i-dollar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+  </symbol>
+  <symbol id="i-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/>
+  </symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/>
+  </symbol>
+  <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+    <path d="M17 21v-8H7v8M7 3v5h8"/>
+  </symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/>
+    <path d="M6 6h.01M6 18h.01"/>
+  </symbol>
+</svg>
+
+<div class="app">
+  <!-- ===== Sidebar ===== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo"><svg><use href="#i-logo"/></svg></div>
+      <div class="brand-text">
+        <div class="brand-name">尤里卡中转站</div>
+        <div class="brand-sub">Eureka Relay</div>
+      </div>
+    </div>
+    <button class="nav-item active" data-page="overview">
+      <svg><use href="#i-dashboard"/></svg><span>概览</span>
+    </button>
+    <button class="nav-item" data-page="models">
+      <svg><use href="#i-cpu"/></svg><span>模型</span>
+    </button>
+    <button class="nav-item" data-page="usage">
+      <svg><use href="#i-chart"/></svg><span>用量</span>
+    </button>
+    <button class="nav-item" data-page="config">
+      <svg><use href="#i-settings"/></svg><span>配置</span>
+    </button>
+    <button class="nav-item" data-page="logs">
+      <svg><use href="#i-terminal"/></svg><span>日志</span>
+    </button>
+    <div class="sidebar-foot" id="sideFoot">
+      <span class="dot"></span>
+      <span id="sideFootText">连接中…</span>
+    </div>
+  </aside>
+
+  <!-- ===== Main ===== -->
+  <main class="main">
+
+    <!-- ===== Page: Overview ===== -->
+    <section class="page active" id="page-overview">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">概览</h1>
+          <p class="page-sub" id="subtitle">正在连接…</p>
+        </div>
+      </div>
+
+      <!-- Status banner -->
+      <div class="status-banner" id="statusBanner">
+        <div class="status-icon idle" id="statusIcon">
+          <svg><use href="#i-activity"/></svg>
+        </div>
+        <div class="status-text">
+          <div class="status-title" id="statusTitle">连接中…</div>
+          <div class="status-desc" id="statusDesc">正在获取中转站状态</div>
+        </div>
+        <div class="status-actions">
+          <button class="btn primary" id="btnStart"><svg><use href="#i-play"/></svg>启动</button>
+          <button class="btn danger" id="btnStop"><svg><use href="#i-stop"/></svg>停止</button>
+          <button class="btn" id="btnRestart"><svg><use href="#i-restart"/></svg>重启</button>
+          <button class="btn" id="btnTest"><svg><use href="#i-zap"/></svg>测试请求</button>
+        </div>
+      </div>
+
+      <!-- Stat tiles -->
+      <div class="grid grid-5" style="margin-top:16px">
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-activity"/></svg>运行状态</div>
+          <div class="stat-value" id="statStatus">—</div>
+          <div class="stat-sub" id="statStatusSub">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-cpu"/></svg>可用模型</div>
+          <div class="stat-value" id="statModels">—</div>
+          <div class="stat-sub" id="statModelsSub">个</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-hash"/></svg>今日请求</div>
+          <div class="stat-value" id="statTodayReq">—</div>
+          <div class="stat-sub" id="statTodayReqSub">次</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-layers"/></svg>今日 tokens</div>
+          <div class="stat-value" id="statTodayTok">—</div>
+          <div class="stat-sub" id="statTodayTokSub">输入 + 输出</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-dollar"/></svg>今日预估消耗</div>
+          <div class="stat-value" id="statTodayCost">—</div>
+          <div class="stat-sub" id="statTodayCostSub">按官方 API 单价估算</div>
+        </div>
+      </div>
+
+      <!-- Connection info -->
+      <div class="card" style="margin-top:16px">
+        <h2 class="card-title"><svg><use href="#i-key"/></svg>连接信息</h2>
+        <div class="kv">
+          <div class="kv-row">
+            <div class="kv-label"><svg><use href="#i-key"/></svg>本地 key</div>
+            <div class="kv-value">
+              <code id="key">—</code>
+              <button class="btn ghost sm" id="btnShowKey" title="显示 / 隐藏"><svg><use href="#i-eye"/></svg></button>
+              <button class="btn ghost sm" id="btnCopyKey" title="复制 key"><svg><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+          <div class="kv-row">
+            <div class="kv-label"><svg><use href="#i-link"/></svg>OpenAI 地址</div>
+            <div class="kv-value">
+              <code id="openaiUrl">—</code>
+              <button class="btn ghost sm" data-copy="openaiUrl" title="复制"><svg><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+          <div class="kv-row">
+            <div class="kv-label"><svg><use href="#i-link"/></svg>Anthropic 地址</div>
+            <div class="kv-value">
+              <code id="anthropicUrl">—</code>
+              <button class="btn ghost sm" data-copy="anthropicUrl" title="复制"><svg><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <p class="muted" style="margin:12px 0 0;font-size:12px">
+          <svg style="width:12px;height:12px;vertical-align:-2px"><use href="#i-info"/></svg>
+          CC Switch：Base URL 填 Anthropic 地址，API Key 填本地 key。
+        </p>
+      </div>
+
+      <!-- Recent requests (preview) -->
+      <div class="card">
+        <h2 class="card-title">
+          <svg><use href="#i-clock"/></svg>最近请求
+          <span class="spacer"></span>
+          <button class="btn ghost sm" data-goto="logs">查看全部 →</button>
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>方法</th><th>路径</th><th>状态</th><th>耗时</th></tr></thead>
+            <tbody id="requestsPreview"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Page: Models ===== -->
+    <section class="page" id="page-models">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">模型</h1>
+          <p class="page-sub">中转站当前暴露的模型列表</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>代码</th><th>名称</th><th>说明</th><th>上下文</th><th>最大输出</th><th>思考</th><th>推理档位</th></tr></thead>
+            <tbody id="models"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Page: Usage ===== -->
+    <section class="page" id="page-usage">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">用量</h1>
+          <p class="page-sub" id="usageNote">统计经过中转站的请求</p>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-clock"/></svg>今天</div>
+          <div class="stat-value" id="usageTodayReq">—</div>
+          <div class="stat-sub" id="usageTodayTok">— tokens</div>
+          <div class="stat-sub" id="usageTodayCost" style="color:var(--accent);font-weight:500">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-chart"/></svg>本月</div>
+          <div class="stat-value" id="usageMonthReq">—</div>
+          <div class="stat-sub" id="usageMonthTok">— tokens</div>
+          <div class="stat-sub" id="usageMonthCost" style="color:var(--accent);font-weight:500">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label"><svg><use href="#i-database"/></svg>累计</div>
+          <div class="stat-value" id="usageAllReq">—</div>
+          <div class="stat-sub" id="usageAllTok">— tokens</div>
+          <div class="stat-sub" id="usageAllCost" style="color:var(--accent);font-weight:500">—</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h2 class="card-title"><svg><use href="#i-chart"/></svg>汇总</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>范围</th><th>请求数</th><th>输入</th><th>输出</th><th>缓存命中</th><th>合计</th><th>估算费用</th></tr></thead>
+            <tbody id="usageSummary"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title"><svg><use href="#i-cpu"/></svg>按模型</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>模型</th><th>请求数</th><th>输入</th><th>输出</th><th>缓存命中</th><th>合计</th><th>估算费用</th></tr></thead>
+            <tbody id="usageModels"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title"><svg><use href="#i-clock"/></svg>最近请求</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>模型</th><th>端点</th><th>输入</th><th>输出</th><th>缓存</th><th>耗时</th><th>状态</th></tr></thead>
+            <tbody id="usageRecent"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Page: Config ===== -->
+    <section class="page" id="page-config">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">配置</h1>
+          <p class="page-sub">保存后，由控制台管理的中转站会自动重启</p>
+        </div>
+      </div>
+      <div class="card">
+        <form id="config">
+          <div class="form-grid">
+            <label class="field">
+              <span><svg><use href="#i-server"/></svg>中转站端口</span>
+              <input type="number" id="cfgPort" min="1" max="65535">
+            </label>
+            <label class="field">
+              <span><svg><use href="#i-cpu"/></svg>默认模型（留空用目录默认）</span>
+              <input type="text" id="cfgDefault" list="modelIds" autocomplete="off">
+            </label>
+            <label class="field">
+              <span><svg><use href="#i-cpu"/></svg>Anthropic 主模型（留空用默认）</span>
+              <input type="text" id="cfgAnthropic" list="modelIds" autocomplete="off">
+            </label>
+            <label class="field">
+              <span><svg><use href="#i-cpu"/></svg>Anthropic 小模型（留空用默认）</span>
+              <input type="text" id="cfgSmall" list="modelIds" autocomplete="off">
+            </label>
+            <label class="field">
+              <span><svg><use href="#i-hash"/></svg>总额度（tokens，留空不限制）</span>
+              <input type="number" id="cfgLimit" min="1" placeholder="例如 1000000">
+            </label>
+            <label class="field" style="justify-content:flex-end">
+              <span style="visibility:hidden">占位</span>
+              <label class="check"><input type="checkbox" id="cfgEnforce"><span>超过额度后拒绝请求</span></label>
+            </label>
+          </div>
+          <div class="form-foot">
+            <label class="check"><input type="checkbox" id="cfgThinking"><span>把思考内容转成 thinking 块</span></label>
+            <span class="spacer"></span>
+            <button type="submit" class="btn primary"><svg><use href="#i-save"/></svg>保存配置</button>
+          </div>
+        </form>
+        <datalist id="modelIds"></datalist>
+      </div>
+    </section>
+
+    <!-- ===== Page: Logs ===== -->
+    <section class="page" id="page-logs">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">日志</h1>
+          <p class="page-sub" id="requestsNote">中转站输出与请求记录</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title"><svg><use href="#i-clock"/></svg>最近请求</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>时间</th><th>方法</th><th>路径</th><th>状态</th><th>耗时</th></tr></thead>
+            <tbody id="requests"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title"><svg><use href="#i-terminal"/></svg>中转站输出</h2>
+        <pre class="logs" id="logs"></pre>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div id="toast" hidden></div>
+<noscript><p style="padding:16px">这个页面需要 JavaScript。</p></noscript>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const store = {
+    get() { try { return localStorage.getItem("console-token") ?? ""; } catch { return ""; } },
+    set(value) { try { localStorage.setItem("console-token", value); } catch {} },
+    clear() { try { localStorage.removeItem("console-token"); } catch {} },
+  };
+  let token = params.get("token") || store.get();
+  if (params.get("token")) {
+    store.set(token);
+    history.replaceState(null, "", location.pathname);
+  }
+
+  let state = null;
+  let keyVisible = false;
+  let configFilled = false;
+  let busy = false;
+  let modelKey = "";
+
+  // ===== Navigation =====
+  function switchPage(name) {
+    for (const el of document.querySelectorAll(".nav-item")) {
+      el.classList.toggle("active", el.dataset.page === name);
+    }
+    for (const el of document.querySelectorAll(".page")) {
+      el.classList.toggle("active", el.id === `page-${name}`);
+    }
+    try { localStorage.setItem("console-page", name); } catch {}
+  }
+  for (const btn of document.querySelectorAll(".nav-item")) {
+    btn.addEventListener("click", () => switchPage(btn.dataset.page));
+  }
+  for (const btn of document.querySelectorAll("[data-goto]")) {
+    btn.addEventListener("click", () => switchPage(btn.dataset.goto));
+  }
+  try {
+    const saved = localStorage.getItem("console-page");
+    if (saved && document.getElementById(`page-${saved}`)) switchPage(saved);
+  } catch {}
+
+  // ===== Toast =====
+  function toast(message, isError = false) {
+    const el = $("toast");
+    el.innerHTML = "";
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.innerHTML = `<use href="#${isError ? "i-alert" : "i-check"}"/>`;
+    el.append(icon, document.createTextNode(message));
+    el.className = isError ? "error" : "";
+    el.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { el.hidden = true; }, isError ? 6000 : 3000);
+  }
+
+  async function api(path, body) {
+    const headers = { "X-Console-Token": token };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const res = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 403) {
+      store.clear();
+      token = "";
+      throw new Error("令牌已失效");
+    }
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function copy(text) {
+    if (!text) return toast("没有可复制的内容", true);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("已复制");
+    } catch {
+      toast("复制失败，请手动选中复制", true);
+    }
+  }
+
+  const num = (value) => (typeof value === "number" ? value.toLocaleString("en-US") : "—");
+  const USD_TO_CNY = 7.2; // 汇率，可按需调整
+  const money = (usd) => (usd > 0 ? `¥${(usd * USD_TO_CNY).toFixed(2)}` : "—");
+  const thinkingLabel = { BOTH: "可开关", THINKING: "始终开启", NON_THINKING: "不思考" };
+
+  function cell(row, text, className) {
+    const td = document.createElement("td");
+    if (className) td.className = className;
+    td.textContent = text;
+    row.append(td);
+    return td;
+  }
+
+  function fillRows(tbody, rows, emptyText, columns) {
+    tbody.replaceChildren();
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      cell(tr, emptyText, "empty").colSpan = columns;
+      tbody.append(tr);
+      return;
+    }
+    for (const build of rows) tbody.append(build());
+  }
+
+  function setStatus(kind, title, desc) {
+    // kind: ok | warn | bad | idle
+    const iconMap = { ok: "i-check", warn: "i-alert", bad: "i-alert", idle: "i-activity" };
+    $("statusIcon").className = `status-icon ${kind}`;
+    $("statusIcon").querySelector("use").setAttribute("href", `#${iconMap[kind]}`);
+    $("statusTitle").textContent = title;
+    $("statusDesc").textContent = desc || "";
+
+    const foot = $("sideFoot");
+    foot.className = `sidebar-foot ${kind}`;
+    $("sideFootText").textContent = title;
+  }
+
+  function render() {
+    if (!state) return;
+    if (state.configError) {
+      $("subtitle").textContent = `配置有误：${state.configError}`;
+      setStatus("bad", "配置有误", "修正 relay/config.json 后刷新本页");
+      return;
+    }
+    const { relay, key, endpoints, models, requests, logs, config, usage } = state;
+    const health = relay.health;
+    $("subtitle").textContent = `中转站地址 ${relay.address}`;
+
+    // Status banner
+    if (!relay.running) {
+      setStatus("idle", "已停止", "点「启动」由控制台启动中转站");
+    } else if (!health) {
+      setStatus("warn", relay.owned ? "启动中…" : "端口被占用",
+        relay.owned ? "正在等待中转站就绪" : "这个端口上有服务在响应，但不是中转站");
+    } else if (health.ok) {
+      setStatus("ok",
+        relay.owned ? "运行中" : "运行中（外部启动）",
+        relay.owned
+          ? `进程 ${relay.pid} · ${health.models} 个模型${state.watchdog?.enabled ? " · 守护已启用" : ""}`
+          : "这个中转站是在别处启动的，控制台只能查看，不能停止");
+    } else {
+      const expired = health.session === "expired";
+      setStatus(expired ? "bad" : "warn",
+        expired ? "登录会话已过期" : "模型目录不可用",
+        health.message ?? "");
+    }
+
+    // Buttons
+    $("btnStart").disabled = busy || relay.running;
+    $("btnStop").disabled = busy || !relay.owned;
+    $("btnRestart").disabled = busy || !relay.owned;
+    $("btnTest").disabled = busy || !relay.running || !health?.ok;
+
+    // Stat tiles
+    $("statStatus").textContent = relay.running ? (health?.ok ? "运行中" : "异常") : "已停止";
+    $("statStatusSub").textContent = relay.owned ? `PID ${relay.pid ?? "—"}` : (relay.running ? "外部启动" : "—");
+    $("statModels").textContent = models.length || "—";
+    $("statModelsSub").textContent = health?.defaultModel ? `默认 ${health.defaultModel}` : "个";
+    if (usage) {
+      $("statTodayReq").textContent = num(usage.today.requests);
+      $("statTodayReqSub").textContent = "次";
+      $("statTodayTok").textContent = num(usage.today.input + usage.today.output);
+      $("statTodayTokSub").textContent = `输入 ${num(usage.today.input)} · 输出 ${num(usage.today.output)}`;
+      $("statTodayCost").textContent = usage.today.priced > 0 ? money(usage.today.cost) : "—";
+      $("statTodayCostSub").textContent = usage.today.priced > 0 ? "按官方 API 单价估算" : "暂无计价数据";
+    }
+
+    // Connection info
+    $("key").textContent = key ? (keyVisible ? key : "••••••••••••") : "—";
+    $("btnShowKey").querySelector("use").setAttribute("href", keyVisible ? "#i-eye-off" : "#i-eye");
+    $("openaiUrl").textContent = endpoints?.openai ?? "—";
+    $("anthropicUrl").textContent = endpoints?.anthropic ?? "—";
+
+    // Models table
+    const defaultModel = health?.defaultModel;
+    fillRows($("models"), models.map((model) => () => {
+      const tr = document.createElement("tr");
+      const code = cell(tr, model.id, "mono");
+      if (model.id === defaultModel) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = "默认";
+        code.append(tag);
+      }
+      cell(tr, model.display_name ?? "—");
+      cell(tr, model.description ?? "—", "muted");
+      cell(tr, num(model.context_window), "mono");
+      cell(tr, num(model.max_output_tokens), "mono");
+      cell(tr, thinkingLabel[model.thinking] ?? model.thinking ?? "—");
+      cell(tr, (model.reasoning_efforts ?? []).join(" / ") || "—");
+      return tr;
+    }), relay.running ? (health?.ok ? "目录是空的。" : "拉不到模型目录。") : "中转站没有在运行。", 7);
+
+    // Datalist for config
+    const nextKey = models.map((model) => model.id).join("\n");
+    if (nextKey !== modelKey) {
+      modelKey = nextKey;
+      $("modelIds").replaceChildren(...models.map((model) => {
+        const option = document.createElement("option");
+        option.value = model.id;
+        return option;
+      }));
+    }
+
+    // Config form (only fill once)
+    if (!configFilled && config) {
+      $("cfgPort").value = config.port;
+      $("cfgDefault").value = config.defaultModel ?? "";
+      $("cfgAnthropic").value = config.anthropicModel ?? "";
+      $("cfgSmall").value = config.anthropicSmallModel ?? "";
+      $("cfgThinking").checked = config.anthropicThinking;
+      $("cfgLimit").value = config.limitTokens ?? "";
+      $("cfgEnforce").checked = Boolean(config.limitEnforce);
+      configFilled = true;
+    }
+
+    // Usage page
+    if (usage) {
+      $("usageTodayReq").textContent = num(usage.today.requests);
+      $("usageTodayTok").textContent = `${num(usage.today.input + usage.today.output)} tokens`;
+      $("usageTodayCost").textContent = usage.today.priced > 0 ? money(usage.today.cost) : "";
+      $("usageMonthReq").textContent = num(usage.month.requests);
+      $("usageMonthTok").textContent = `${num(usage.month.input + usage.month.output)} tokens`;
+      $("usageMonthCost").textContent = usage.month.priced > 0 ? money(usage.month.cost) : "";
+      $("usageAllReq").textContent = num(usage.all.requests);
+      $("usageAllTok").textContent = `${num(usage.all.input + usage.all.output)} tokens`;
+      $("usageAllCost").textContent = usage.all.priced > 0 ? money(usage.all.cost) : "";
+
+      const row = (label, s) => () => {
+        const tr = document.createElement("tr");
+        cell(tr, label);
+        cell(tr, num(s.requests), "mono");
+        cell(tr, num(s.input), "mono");
+        cell(tr, num(s.output), "mono");
+        cell(tr, num(s.cached), "mono");
+        cell(tr, num(s.input + s.output), "mono");
+        cell(tr, s.priced > 0 ? money(s.cost) : "—", "mono");
+        return tr;
+      };
+      fillRows($("usageSummary"), [row("今天", usage.today), row("本月", usage.month), row("累计", usage.all)], "还没有用量记录。", 7);
+      fillRows($("usageModels"), usage.byModel.map((m) => row(m.model, m)), "还没有用量记录。", 7);
+      fillRows($("usageRecent"), usage.recent.map((r) => () => {
+        const tr = document.createElement("tr");
+        cell(tr, new Date(r.ts).toLocaleTimeString("zh-CN", { hour12: false }), "mono");
+        cell(tr, r.model, "mono");
+        cell(tr, r.endpoint, "mono");
+        cell(tr, num(r.input), "mono");
+        cell(tr, num(r.output), "mono");
+        cell(tr, num(r.cached), "mono");
+        cell(tr, `${r.ms} ms`, "mono");
+        cell(tr, r.status, "mono");
+        return tr;
+      }), "还没有用量记录。", 8);
+      const limitText = usage.limit
+        ? `额度 ${num(usage.limit)} tokens，已用 ${num(usage.all.input + usage.all.output)}（${Math.round(((usage.all.input + usage.all.output) / usage.limit) * 100)}%）${usage.over ? "，已超额" : ""}${usage.enforce ? "，超额后拒绝请求" : "，超额只提醒"}`
+        : "未设置额度。";
+      $("usageNote").textContent = `${limitText} ${usage.note}`;
+    }
+
+    // Recent requests — preview (overview) and full (logs page)
+    const buildRequestRow = (request) => () => {
+      const tr = document.createElement("tr");
+      cell(tr, new Date(request.at).toLocaleTimeString("zh-CN", { hour12: false }), "mono");
+      cell(tr, request.method, "mono");
+      cell(tr, request.path, "mono");
+      cell(tr, String(request.status), "mono");
+      cell(tr, `${request.ms} ms`, "mono");
+      return tr;
+    };
+    const reversed = [...requests].reverse();
+    fillRows($("requestsPreview"), reversed.slice(0, 5).map(buildRequestRow), "还没有请求记录。", 5);
+    fillRows($("requests"), reversed.slice(0, 50).map(buildRequestRow), "还没有请求记录。", 5);
+    $("requestsNote").textContent = relay.owned ? "中转站输出与请求记录" : "请求记录和输出只对控制台启动的中转站可见";
+
+    // Logs
+    const pre = $("logs");
+    const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
+    pre.textContent = logs.join("\n") || "（暂无输出）";
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+  }
+
+  function missingToken() {
+    $("subtitle").textContent = "缺少访问令牌：请从启动控制台的终端里打开它打印的链接。";
+    setStatus("bad", "缺少令牌", "请从启动控制台的终端里打开它打印的链接");
+    for (const button of document.querySelectorAll(".btn")) button.disabled = true;
+  }
+
+  async function refresh() {
+    if (!token) return missingToken();
+    try {
+      state = await api("/api/state");
+    } catch (error) {
+      if (token) $("subtitle").textContent = `连接不上控制台：${error.message}`;
+    }
+    render();
+  }
+
+  async function run(action) {
+    if (busy) return;
+    busy = true;
+    render();
+    try {
+      const next = await action();
+      if (next && next.relay) state = next;
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      busy = false;
+      await refresh();
+    }
+  }
+
+  $("btnStart").addEventListener("click", () => run(() => api("/api/start", {})));
+  $("btnStop").addEventListener("click", () => run(() => api("/api/stop", {})));
+  $("btnRestart").addEventListener("click", () => run(() => api("/api/restart", {})));
+  $("btnTest").addEventListener("click", () => run(async () => {
+    const result = await api("/api/test", {});
+    toast(`模型 ${result.model} 回复：${result.reply}（${result.ms} ms）`);
+    return null;
+  }));
+  $("btnShowKey").addEventListener("click", () => { keyVisible = !keyVisible; render(); });
+  $("btnCopyKey").addEventListener("click", () => copy(state?.key));
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    button.addEventListener("click", () => copy($(button.dataset.copy).textContent));
+  }
+  $("config").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const owned = state?.relay.owned;
+    run(async () => {
+      const next = await api("/api/config", {
+        port: Number($("cfgPort").value),
+        defaultModel: $("cfgDefault").value,
+        anthropicModel: $("cfgAnthropic").value,
+        anthropicSmallModel: $("cfgSmall").value,
+        anthropicThinking: $("cfgThinking").checked,
+        limitTokens: $("cfgLimit").value === "" ? null : Number($("cfgLimit").value),
+        limitEnforce: $("cfgEnforce").checked,
+      });
+      configFilled = false;
+      toast(owned ? "配置已保存，中转站已重启" : "配置已保存");
+      return next;
+    });
+  });
+
+  const showError = (message) => toast(`页面出错：${message}`, true);
+  window.addEventListener("error", (event) => showError(event.message));
+  window.addEventListener("unhandledrejection", (event) => showError(event.reason?.message ?? String(event.reason)));
+
+  if (!token) {
+    missingToken();
+  } else {
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+  }
+</script>
+</body>
+</html>

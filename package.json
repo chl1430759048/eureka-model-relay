@@ -1,0 +1,14 @@
+{
+  "name": "eureka-model-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local OpenAI-compatible and Anthropic-compatible relay with a web console and Windows tray",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "_说明": [
+    "这是 Claude Code 的 env 配置块。可以直接合并进 ~/.claude/settings.json，",
+    "也可以在 CC Switch 里新建一个供应商档案，把对应字段填进去。",
+    "ANTHROPIC_BASE_URL 填中转站地址（不要带 /v1，Claude Code 会自己拼 /v1/messages）。",
+    "ANTHROPIC_AUTH_TOKEN 填中转站启动时打印的 local key。",
+    "模型名只是别名：中转站会把 claude-* 映射到目录里的模型，haiku 映射到小模型或默认模型。"
+  ],
+  "env": {
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8787",
+    "ANTHROPIC_AUTH_TOKEN": "<粘贴中转站的 local key>"
+  }
+}

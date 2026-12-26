@@ -1,0 +1,13 @@
+{
+  "_说明": [
+    "官方 API 单价，单位是「美元 / 百万 token」。",
+    "按输入、输出、缓存读取分别计价；缓存命中部分按 cacheRead 计，未命中部分按 input 计。",
+    "价格是估算用的参考值，不代表你公司实际结算价。改了之后重启中转站生效。",
+    "没有价格的模型只统计 token，不折算金额。"
+  ],
+  "deepseek-v4.1-flash": { "input": 0.14, "output": 0.28, "cacheRead": 0.014 },
+  "glm-5.4": { "input": 0.6, "output": 2.2, "cacheRead": 0.11 },
+  "qwen4-max": { "input": 1.2, "output": 6.0, "cacheRead": 0.24 },
+  "minimax-m4": { "input": 0.3, "output": 1.2, "cacheRead": 0.03 },
+  "kimi-k3.1-pro": { "input": 0.6, "output": 3.0, "cacheRead": 0.15 }
+}
