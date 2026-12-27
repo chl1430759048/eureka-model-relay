@@ -66,9 +66,16 @@ export function createConsole({
   persistentLog = createPersistentLog(join(baseDir, "logs", "relay.log")),
   autoStart = false,
   watchdogIntervalMs = 10000,
+  startupGraceMs = 15000,
+  stopTimeoutMs = 3000,
   restartDelays = [1000, 2000, 5000, 10000, 30000, 60000],
+  spawnProcess = spawn,
+  probeAddress = null,
 }) {
   let child = null;
+  let childStartedAt = 0;
+  let startPromise = null;
+  let termination = null;
   let logs = [];
   let requests = [];
   let usage = null;
@@ -119,7 +126,7 @@ export function createConsole({
     });
   };
 
-  async function probe(address, path = "/health") {
+  async function probeJson(address, path = "/health") {
     try {
       const res = await fetch(`${address}${path}`, { signal: AbortSignal.timeout(2000) });
       return await res.json();
@@ -128,14 +135,16 @@ export function createConsole({
     }
   }
 
+  const checkAddress = probeAddress ?? probeJson;
+
   async function diagnostics(address, health) {
     if (!health?.ok || !diagnosticsEnabled) return { auth: null, upstream: null };
     const now = Date.now();
     if (now - lastAuthProbe.at >= 60000) {
-      lastAuthProbe = { at: now, result: await probe(address, "/health/auth") };
+      lastAuthProbe = { at: now, result: await checkAddress(address, "/health/auth") };
     }
     if (now - lastUpstreamProbe.at >= 60000) {
-      lastUpstreamProbe = { at: now, result: await probe(address, "/health/upstream") };
+      lastUpstreamProbe = { at: now, result: await checkAddress(address, "/health/upstream") };
     }
     return { auth: lastAuthProbe.result, upstream: lastUpstreamProbe.result };
   }
@@ -167,7 +176,7 @@ export function createConsole({
     }
     const usageSummary = usage.summary();
     const address = `http://${cfg.host}:${cfg.port}`;
-    const health = await probe(address);
+    const health = await checkAddress(address);
     let models = [];
     if (health?.ok) {
       try {
@@ -230,11 +239,24 @@ export function createConsole({
   }
 
   async function start(manual = true) {
+    if (manual) {
+      manualStop = false;
+      blockedReason = null;
+    }
+    if (startPromise) return startPromise;
+    const operation = startProcess(manual);
+    startPromise = operation;
+    try {
+      await operation;
+    } finally {
+      if (startPromise === operation) startPromise = null;
+    }
+  }
+
+  async function startProcess(manual = true) {
     if (child) return;
     if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; retryAt = 0; }
     if (closing || (!manual && blockedReason)) return;
-    if (manual) blockedReason = null;
-    manualStop = false;
     let cfg;
     try {
       cfg = config();
@@ -245,22 +267,29 @@ export function createConsole({
       persistentLog.error(`配置错误，暂停自动拉起：${error.message}`);
       throw error;
     }
-    if (await probe(`http://${cfg.host}:${cfg.port}`)) {
+    if (await checkAddress(`http://${cfg.host}:${cfg.port}`)) {
       blockedReason = "端口上已有外部中转站，控制台不接管也不重启它";
       throw new HttpError(409, "这个端口上已经有中转站在运行，但不是控制台启动的，控制台不能接管它。");
     }
-    const proc = spawn(process.execPath, [relayEntry], {
+    if (closing || manualStop) return;
+    const proc = spawnProcess(process.execPath, [relayEntry], {
       cwd: baseDir,
       env: { ...env, RELAY_PARENT_PID: String(process.pid) },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
     child = proc;
+    childStartedAt = Date.now();
+    watchdogFailures = 0;
+    let childError = null;
     attach(proc.stdout);
     attach(proc.stderr);
     proc.on("exit", (code, signal) => {
       if (child !== proc) return;
       child = null;
+      childStartedAt = 0;
+      if (termination?.timer) clearTimeout(termination.timer);
+      termination = null;
       const detail = `中转站已退出（code=${code}${signal ? `, signal=${signal}` : ""}）`;
       pushLog(`[console] ${detail}`);
       if (closing || manualStop) {
@@ -270,9 +299,26 @@ export function createConsole({
     });
     proc.on("error", (error) => {
       if (child !== proc) return;
+      childError = error;
+      pushLog(`[console] 子进程错误：${error.message}`);
+      persistentLog.error(`中转站子进程错误：${error.message}`);
+    });
+    proc.on("close", (code, signal) => {
+      // A spawn failure emits error + close without exit. Keep ownership until close
+      // so kill errors on a still-running process cannot create a false orphan.
+      if (child !== proc) return;
       child = null;
-      pushLog(`[console] 启动失败：${error.message}`);
-      scheduleRestart(error.message);
+      childStartedAt = 0;
+      if (termination?.timer) clearTimeout(termination.timer);
+      termination = null;
+      const detail = childError
+        ? `中转站启动失败：${childError.message}`
+        : `中转站进程已关闭（code=${code}${signal ? `, signal=${signal}` : ""}）`;
+      pushLog(`[console] ${detail}`);
+      if (closing || manualStop) {
+        persistentLog.info(`主动停止：${detail}`);
+        failures = 0;
+      } else scheduleRestart(detail);
     });
   }
 
@@ -283,21 +329,43 @@ export function createConsole({
       if (!child && !manualStop && !restartTimer && !blockedReason) await start(false);
       if (!child) return;
       const cfg = config();
-      const result = await probe(`http://${cfg.host}:${cfg.port}`);
+      const checkedChild = child;
+      const result = await checkAddress(`http://${cfg.host}:${cfg.port}`);
       lastProbe = { at: new Date().toISOString(), result };
+      if (manualStop || closing || child !== checkedChild) return;
       // 503 是上游/鉴权异常，不是进程卡死：不重启，只在诊断里报警。
       if (result) {
         watchdogFailures = 0;
         if (result.ok) failures = 0;
       } else {
+        if (Date.now() - childStartedAt < startupGraceMs) return;
         watchdogFailures++;
         persistentLog.warn(`本地监听探测失败（连续 ${watchdogFailures} 次）`);
         if (watchdogFailures >= 3) {
           const stuck = child;
-          child = null;
-          persistentLog.error("本地监听连续失败，重启已卡死的中转站");
-          try { stuck.kill(); } catch {}
-          scheduleRestart("本地监听连续失败");
+          if (!termination) {
+            const recovery = { proc: stuck, reason: "本地监听连续失败", timer: null };
+            termination = recovery;
+            persistentLog.error("本地监听连续失败，正在结束旧进程后恢复");
+            try {
+              const sent = stuck.kill();
+              if (sent === false) throw new Error("系统未接受结束请求");
+              recovery.timer = setTimeout(() => {
+                if (child !== stuck || termination !== recovery) return;
+                persistentLog.warn("中转站未及时退出，正在强制结束旧进程");
+                try {
+                  if (stuck.kill("SIGKILL") === false) persistentLog.warn("系统未接受强制结束请求");
+                } catch (error) {
+                  persistentLog.error(`无法强制结束异常中转站：${error.message}`);
+                }
+              }, stopTimeoutMs);
+              recovery.timer.unref();
+            } catch (error) {
+              termination = null;
+              watchdogFailures = 0;
+              persistentLog.error(`无法结束异常中转站：${error.message}`);
+            }
+          }
         }
       }
     } catch (error) {
@@ -323,26 +391,28 @@ export function createConsole({
     watchdogFailures = 0;
     const proc = child;
     if (!proc) return;
-    await new Promise((resolveExit) => {
-      const timer = setTimeout(() => {
-        try {
-          proc.kill("SIGKILL");
-        } catch {
-          // already gone
-        }
-        resolveExit();
-      }, 3000);
-      proc.once("exit", () => {
+    const waitForExit = (timeoutMs) => new Promise((resolveExit) => {
+      if (proc.exitCode !== null || proc.signalCode !== null) return resolveExit(true);
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      const finish = (exited) => {
         clearTimeout(timer);
-        resolveExit();
-      });
-      try {
-        proc.kill();
-      } catch {
-        clearTimeout(timer);
-        resolveExit();
-      }
+        proc.off("exit", onExit);
+        proc.off("close", onExit);
+        resolveExit(exited);
+      };
+      const onExit = () => finish(true);
+      proc.once("exit", onExit);
+      proc.once("close", onExit);
     });
+    const initialExit = waitForExit(stopTimeoutMs);
+    try { proc.kill(); } catch { /* the exit event or timeout below decides the final state */ }
+    let exited = await initialExit;
+    if (!exited) {
+      const forcedExit = waitForExit(stopTimeoutMs);
+      try { proc.kill("SIGKILL"); } catch { /* keep waiting for the actual exit */ }
+      exited = await forcedExit;
+    }
+    if (!exited) throw new HttpError(504, "中转站进程未确认退出，控制台保留了进程管理状态。请稍后重试。");
     if (child === proc) child = null;
   }
 
@@ -355,10 +425,6 @@ export function createConsole({
   function saveConfig(patch) {
     const file = join(baseDir, "config.json");
     const next = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-    // 控制台只编辑运行参数，保留首次配置的两个只读上游地址。
-    const previous = loadConfig({}, { baseDir, env });
-    next.origin = previous.origin;
-    next.mopassBaseUrl = previous.mopassBaseUrl;
     for (const key of EDITABLE) {
       if (!(key in patch)) continue;
       if (key === "port") {
@@ -397,17 +463,13 @@ export function createConsole({
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
-    const persisted = { ...next };
-    // 环境变量提供的内部地址不落到控制台维护的本地配置文件。
-    if (env.EUREKA_ORIGIN) delete persisted.origin;
-    if (env.MOPASS_BASE_URL) delete persisted.mopassBaseUrl;
-    writeFileSync(file, JSON.stringify(persisted, null, 2) + "\n");
+    writeFileSync(file, JSON.stringify(next, null, 2) + "\n");
   }
 
   async function test() {
     const cfg = config();
     const address = `http://${cfg.host}:${cfg.port}`;
-    const health = await probe(address);
+    const health = await checkAddress(address);
     if (!health) throw new HttpError(503, "中转站没有在运行");
     if (!health.ok) throw new HttpError(503, health.message ?? "登录会话不可用");
     const model = cfg.defaultModel ?? health.defaultModel;

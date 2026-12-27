@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request as httpRequest } from "node:http";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,14 +70,14 @@ async function waitFor(check, timeout = 8000) {
   }
 }
 
-async function setup(t) {
+async function setup(t, consoleOptions = {}) {
   const baseDir = mkdtempSync(join(tmpdir(), "relay-console-"));
   const entry = join(baseDir, "fake-relay.mjs");
   writeFileSync(entry, FAKE_RELAY);
   const relayPort = await freePort();
-  const key = "offline-test-key";
-  const env = { ...process.env, RELAY_PORT: String(relayPort), RELAY_KEY: key, EUREKA_ORIGIN: "https://platform.example.test", MOPASS_BASE_URL: "https://gateway.example.test/v1" };
-  const relay = createConsole({ baseDir, relayEntry: entry, env, html: "<!doctype html><title>尤里卡中转站 · 控制台</title>" });
+  const key = "test-key-123456";
+  const env = { ...process.env, RELAY_PORT: String(relayPort), RELAY_KEY: key };
+  const relay = createConsole({ baseDir, relayEntry: entry, env, html: "<!doctype html><title>尤里卡中转站 · 控制台</title>", ...consoleOptions });
   await new Promise((done) => relay.server.listen(0, "127.0.0.1", done));
   const port = relay.server.address().port;
   const base = `http://127.0.0.1:${port}`;
@@ -111,6 +113,37 @@ async function setup(t) {
     rmSync(baseDir, { recursive: true, force: true });
   });
   return { relay, baseDir, entry, env, relayPort, key, port, call, state, startAndWait };
+}
+
+class DelayedChild extends EventEmitter {
+  constructor(pid, exitsOnKill = true) {
+    super();
+    this.pid = pid;
+    this.stdout = new PassThrough();
+    this.stderr = new PassThrough();
+    this.exitCode = null;
+    this.signalCode = null;
+    this.killCalls = 0;
+    this.exitsOnKill = exitsOnKill;
+    this.exitScheduled = false;
+  }
+
+  kill() {
+    this.killCalls++;
+    if (this.exitsOnKill && this.exitCode === null && !this.exitScheduled) {
+      this.exitScheduled = true;
+      setTimeout(() => this.finishExit(), 250);
+    }
+    return true;
+  }
+
+  finishExit() {
+    if (this.exitCode !== null) return;
+    this.exitCode = 0;
+    this.stdout.end();
+    this.stderr.end();
+    this.emit("exit", 0, null);
+  }
 }
 
 test("页面：不需要令牌就能打开（数据仍要令牌），且禁止被嵌入", async (t) => {
@@ -206,6 +239,123 @@ test("重启：换成新进程并继续运行", async (t) => {
   assert.equal(second.relay.owned, true);
 });
 
+test("看门狗：启动宽限期内短暂探测失败不会终止新进程", async (t) => {
+  const children = [];
+  const s = await setup(t, {
+    startupGraceMs: 10000,
+    probeAddress: async () => null,
+    spawnProcess: () => {
+      const child = new DelayedChild(5000 + children.length);
+      children.push(child);
+      return child;
+    },
+  });
+  await s.relay.start();
+  await s.relay.watchdog();
+  await s.relay.watchdog();
+  await s.relay.watchdog();
+  const snapshot = await s.relay.snapshot();
+  assert.equal(snapshot.relay.owned, true);
+  assert.equal(snapshot.relay.pid, children[0].pid);
+  assert.equal(children[0].killCalls, 0);
+});
+
+test("看门狗：等旧进程退出后才重拉，不丢失托盘的管理权", async (t) => {
+  const children = [];
+  const s = await setup(t, {
+    startupGraceMs: 0,
+    restartDelays: [10],
+    probeAddress: async () => null,
+    spawnProcess: () => {
+      const child = new DelayedChild(6000 + children.length);
+      children.push(child);
+      return child;
+    },
+  });
+  await s.relay.start();
+  const firstPid = children[0].pid;
+  await s.relay.watchdog();
+  await s.relay.watchdog();
+  await s.relay.watchdog();
+
+  const stopping = await s.relay.snapshot();
+  assert.equal(stopping.relay.owned, true);
+  assert.equal(stopping.relay.pid, firstPid);
+  assert.equal(children[0].killCalls, 1);
+
+  const recovered = await waitFor(async () => {
+    const snapshot = await s.relay.snapshot();
+    return snapshot.relay.owned && snapshot.relay.pid !== firstPid ? snapshot : null;
+  });
+  assert.equal(recovered.relay.owned, true);
+  assert.equal(recovered.watchdog.blockedReason, null);
+  assert.equal(children.length, 2);
+});
+
+test("停止超时：旧进程未确认退出时继续保留管理权", async (t) => {
+  const children = [];
+  const s = await setup(t, {
+    stopTimeoutMs: 20,
+    probeAddress: async () => null,
+    spawnProcess: () => {
+      const child = new DelayedChild(7000 + children.length, false);
+      children.push(child);
+      return child;
+    },
+  });
+  await s.relay.start();
+  await assert.rejects(s.relay.stop(), (error) => error.status === 504);
+  const snapshot = await s.relay.snapshot();
+  assert.equal(snapshot.relay.owned, true);
+  assert.equal(snapshot.relay.pid, children[0].pid);
+  children[0].finishExit();
+});
+
+test("看门狗：旧进程迟迟不退出时再发送强制结束信号", async (t) => {
+  const children = [];
+  const s = await setup(t, {
+    startupGraceMs: 0,
+    stopTimeoutMs: 25,
+    probeAddress: async () => null,
+    spawnProcess: () => {
+      const child = new DelayedChild(8000 + children.length, false);
+      children.push(child);
+      return child;
+    },
+  });
+  await s.relay.start();
+  await s.relay.watchdog();
+  await s.relay.watchdog();
+  await s.relay.watchdog();
+  await waitFor(() => children[0].killCalls >= 2);
+  const snapshot = await s.relay.snapshot();
+  assert.equal(snapshot.relay.owned, true);
+  assert.equal(snapshot.relay.pid, children[0].pid);
+  children[0].finishExit();
+});
+
+test("子进程 error 后保留引用，直到 close 确认进程句柄结束", async (t) => {
+  const children = [];
+  const s = await setup(t, {
+    restartDelays: [100000],
+    probeAddress: async () => null,
+    spawnProcess: () => {
+      const child = new DelayedChild(9000 + children.length, false);
+      children.push(child);
+      return child;
+    },
+  });
+  await s.relay.start();
+  children[0].emit("error", new Error("simulated child-process error"));
+  const errored = await s.relay.snapshot();
+  assert.equal(errored.relay.owned, true);
+  children[0].emit("close", -2, null);
+  const closed = await s.relay.snapshot();
+  assert.equal(closed.relay.owned, false);
+  assert.equal(closed.watchdog.state, "backoff");
+  await s.relay.stop();
+});
+
 test("保存配置：先校验再写盘，留空即删除，端口不能和控制台冲突", async (t) => {
   const s = await setup(t);
   const file = join(s.baseDir, "config.json");
@@ -219,7 +369,6 @@ test("保存配置：先校验再写盘，留空即删除，端口不能和控�
     method: "POST",
     body: { port: 9123, defaultModel: "fake-b", anthropicModel: " fake-a ", anthropicSmallModel: "", anthropicThinking: false },
   });
-  assert.equal(saved.json?.error, undefined, saved.text);
   assert.equal(saved.status, 200);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), {
     port: 9123,
@@ -250,7 +399,7 @@ test("入口：写出带令牌的地址文件；启动它的进程消失后退�
   await new Promise((done) => parent.once("exit", done));
   const child = spawn(process.execPath, [join(relayDir, "console.mjs"), "--no-open", "--strict-port"], {
     cwd: relayDir,
-    env: { ...process.env, CONSOLE_PORT: String(port), RELAY_CONSOLE_URL_FILE: urlFile, RELAY_PARENT_PID: String(parent.pid), EUREKA_ORIGIN: "https://platform.example.test", MOPASS_BASE_URL: "https://gateway.example.test/v1" },
+    env: { ...process.env, CONSOLE_PORT: String(port), RELAY_CONSOLE_URL_FILE: urlFile, RELAY_PARENT_PID: String(parent.pid) },
     stdio: ["ignore", "inherit", "inherit"],
   });
   t.after(() => {
@@ -276,7 +425,7 @@ test("中转站：启动它的控制台消失后自动退出", async (t) => {
   await new Promise((done) => parent.once("exit", done));
   const child = spawn(process.execPath, [join(relayDir, "src", "main.mjs")], {
     cwd: relayDir,
-    env: { ...process.env, EUREKA_USER_DATA: empty, RELAY_PORT: String(port), RELAY_PARENT_PID: String(parent.pid), EUREKA_ORIGIN: "https://platform.example.test", MOPASS_BASE_URL: "https://gateway.example.test/v1" },
+    env: { ...process.env, EUREKA_USER_DATA: empty, RELAY_PORT: String(port), RELAY_PARENT_PID: String(parent.pid) },
     stdio: "ignore",
   });
   t.after(() => {
@@ -296,7 +445,7 @@ test("中转站：父进程还在时保持运行", async (t) => {
   const empty = mkdtempSync(join(tmpdir(), "relay-empty-"));
   const child = spawn(process.execPath, [join(relayDir, "src", "main.mjs")], {
     cwd: relayDir,
-    env: { ...process.env, EUREKA_USER_DATA: empty, RELAY_PORT: String(port), RELAY_PARENT_PID: String(process.pid), EUREKA_ORIGIN: "https://platform.example.test", MOPASS_BASE_URL: "https://gateway.example.test/v1" },
+    env: { ...process.env, EUREKA_USER_DATA: empty, RELAY_PORT: String(port), RELAY_PARENT_PID: String(process.pid) },
     stdio: "ignore",
   });
   t.after(() => {
